@@ -1,0 +1,38 @@
+---
+config:
+  layout: dagre
+---
+flowchart LR
+ subgraph UserSpace["User Environment"]
+        CLI["Interactive CLI (Python)"]
+  end
+ subgraph DataOrchestration["Data Orchestration"]
+        Dagster["Dagster - Data Orchestrator"]
+  end
+ subgraph DataWarehouse["Data Warehouse"]
+        S3["S3 Object Storage"]
+        Iceberg["Apache Iceberg"]
+        Postgres["PostgreSQL Iceberg Catalog"]
+  end
+ subgraph DataStreaming["Data Streaming NATS"]
+        JetStream["NATS / JetStream"]
+  end
+ subgraph MicroServices["Micro Services"]
+        FetchRT["fetch-rt-data Service"]
+        IngestRT["ingest-rt-data Service"]
+        OrderExecutionEngine["order-execution-engine"]
+  end
+    Broker["Broker API"] -- Historical data via Python API --> Dagster
+    Dagster -- Raw Parquet --> S3
+    Dagster -- Transformed tables --> Iceberg
+    Iceberg -- Catalog metadata --> Postgres
+    Iceberg -- Parquet files --> S3
+    Broker -- "Real-time stream" --> FetchRT
+    FetchRT -- Publish L2 data --> JetStream
+    JetStream -- Consume & transform --> IngestRT
+    IngestRT -- Write to Iceberg --> Iceberg
+    CLI -- Subscribe to L2 topic --> JetStream
+    CLI -- Publish trade events --> JetStream
+    JetStream -- Trade events --> OrderExecutionEngine
+    OrderExecutionEngine -- Execute trade --> Broker
+

@@ -1,0 +1,25 @@
+# This is a verbal description of the architecture, to be used for reasoning, design via LLM and diagram building with Mermaid or PlantUML.
+
+# Initial instruction:
+Create the following diagram from scratch in Mermaid.
+It shall be an architecture of a system, specifically with components of data layers, processing, streaming, and ai infrastructure, including Model training.
+
+# Main prompt:
+I have Dagster as Data orchestrator that has a asset to download historical OHLCV, trades, and order book data from a Broker via Python API.
+This data is json arrays and saved as raw parquet files on MINIO/S3 object storage.
+Another asset in Dagster reads the raw data, transforms it and saves to Apache Iceberg,
+which uses the same S3 storage in combination with a PostgreSQL database for meta data.
+
+There is also a stream service NATS/Jetstream.
+
+One microservice called "fetch-rt-data" reads real-time market trading data from the Broker and publishes to NATS.
+Another microservice called "ingest-rt-data" is subscribed to the topic, reads this data, transforms it, and writes it to Iceberg.
+This is typically L2 order book data.
+
+There is a seperate Python interactive CLI: when executed it will subscribe to the real-time market data to have access to the latest L2 order book data.
+When the user in the CLI executes a trade, it is published to a stream.
+Another microservice called "execution-service" listens to trade events, and calls the trading API of the Broker to place trades.
+
+There is a backtesting layer that can query the Iceberg catalog, and retrieve Iceberg data including historical, real-time data,
+ and features such as technical data derived from the market data. The backtesting layer is implemented as an Python SDK, which has two options: vectorbt and backtrader.
+ 

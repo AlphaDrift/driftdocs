@@ -1,0 +1,9 @@
+graph TD
+    user["Trader (CLI User)"]
+    broker["External Broker (Market Data)"]
+    system["Data Platform System (You Build & Operate)"]
+
+    user -->|"Execute trades / query data"| system  
+    system -->|"Fetch market data and execute trades"| broker
+    broker -->|"Market data streams"| system 
+

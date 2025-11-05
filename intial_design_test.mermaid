@@ -1,0 +1,73 @@
+flowchart TD
+
+    %% === External Source ===
+    subgraph Broker["🌐 Broker API"]
+        BrokerAPI["Broker Python API\n(Historical + Real-time Data)"]
+    end
+
+    %% === Dagster Orchestration ===
+    subgraph Dagster["🧩 Dagster Data Orchestrator"]
+        AssetHistorical["Asset: Download Historical Data\n(OHLCV, Trades, Order Book)\n→ JSON Arrays → Parquet"]
+        AssetTransform["Asset: Transform Raw Data\n→ Write to Apache Iceberg"]
+    end
+
+    %% === Storage ===
+    subgraph Storage["💾 Data Storage Layer"]
+        Minio["MinIO / S3 Object Storage\n(Raw Parquet + Iceberg Tables)"]
+        Iceberg["Apache Iceberg\n(on MinIO/S3)"]
+        Postgres["PostgreSQL Metadata Catalog\n(for Iceberg)"]
+    end
+
+    %% === Stream Layer ===
+    subgraph Streaming["📡 NATS / JetStream"]
+        StreamMarket["Topic: market.l2.orderbook"]
+        StreamTrade["Topic: trade.execution"]
+    end
+
+    %% === Microservices ===
+    subgraph Services["⚙️ Microservices"]
+        FetchRT["Service: fetch-rt-data\nReads Real-time Market Data → Publishes to Stream"]
+        IngestRT["Service: ingest-rt-data\nConsumes Stream → Transforms → Writes to Iceberg"]
+        ExecService["Service: execution-service\nConsumes Trade Events → Calls Broker API"]
+    end
+
+    %% === CLI ===
+    subgraph CLI["💻 Interactive CLI"]
+        CLIApp["Python CLI\nSubscribes to L2 Stream\nPublishes Trade Events"]
+    end
+
+    %% === Data Flows ===
+
+    %% Historical Pipeline
+    BrokerAPI -->|Python API JSON| AssetHistorical
+    AssetHistorical -->|Raw Parquet| Minio
+    AssetTransform -->|Transformed Data| Iceberg
+    Minio -->|Read / Transform| AssetTransform
+    Iceberg -->|Catalog Metadata| Postgres
+
+    %% Streaming Pipeline
+    BrokerAPI --> FetchRT
+    FetchRT -->|Publishes| StreamMarket
+    StreamMarket --> IngestRT
+    StreamMarket --> CLIApp
+    IngestRT -->|Writes| Iceberg
+
+    %% Trade Execution Flow
+    CLIApp -->|Publishes Trade Event| StreamTrade
+    StreamTrade --> ExecService
+    ExecService -->|Executes Trade| BrokerAPI
+
+    %% === Styles ===
+    classDef source fill:#b3d9ff,stroke:#0059b3,stroke-width:1px;
+    classDef orchestrator fill:#ffe0b3,stroke:#b36b00,stroke-width:1px;
+    classDef storage fill:#d9b3ff,stroke:#660066,stroke-width:1px;
+    classDef stream fill:#cce6ff,stroke:#004c99,stroke-width:1px;
+    classDef service fill:#c2f0c2,stroke:#267326,stroke-width:1px;
+    classDef cli fill:#cccccc,stroke:#595959,stroke-width:1px;
+
+    class BrokerAPI source
+    class AssetHistorical,AssetTransform orchestrator
+    class Minio,Iceberg,Postgres storage
+    class StreamMarket,StreamTrade stream
+    class FetchRT,IngestRT,ExecService service
+    class CLIApp cli
